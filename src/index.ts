@@ -2,7 +2,6 @@ import { program } from 'commander';
 import chalk from 'chalk';
 import { Logger } from './core/logger';
 import { createProject } from './commands/create';
-// import { version } from "../package.json" with { type: "json" };
 
 
 program

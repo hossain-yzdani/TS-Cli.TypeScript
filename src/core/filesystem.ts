@@ -1,49 +1,83 @@
-import fs from 'fs-extra';
-import * as path from 'path';
-import { Logger } from './logger';
+import fs from "fs-extra";
+import * as path from "path";
+import { Logger } from "./logger";
 
 export class FileSystem {
-  static async createProject(projectPath: string, projectName: string) {
-    try {
-      await fs.ensureDir(projectPath);
+  static async pathExists(filePath: string): Promise<boolean> {
+    return fs.pathExists(filePath);
+  }
 
-      const packageJson = {
-        name: projectName,
-        version: '1.0.0',
-        description: `Project created with NodeCLI`,
-        main: 'index.js',
-        scripts: {
-          dev: 'node index.js',
-          start: 'node index.js'
-        },
-        dependencies: {},
-        devDependencies: {}
-      };
-
-      await fs.writeFile(
-        path.join(projectPath, 'package.json'),
-        JSON.stringify(packageJson, null, 2)
-      );
-
-      await fs.writeFile(
-        path.join(projectPath, 'index.js'),
-        `console.log('Hello from ${projectName}! 🚀');\n`
-      );
-
-      await fs.writeFile(
-        path.join(projectPath, 'README.md'),
-        `# ${projectName}\n\nCreated with my-cli\n`
-      );
-
-      await fs.writeFile(
-        path.join(projectPath, '.gitignore'),
-        `/node_modules\n/dist\n.env\n.DS_Store\n`
-      );
-
-      Logger.success(`Project structure created!`);
-    } catch (error: any) {
-      Logger.error(`Failed to create project: ${error.message}`);
-      throw error;
+  static async copyTemplate(
+    templatePath: string,
+    projectPath: string,
+  ): Promise<void> {
+    if (!(await fs.pathExists(templatePath))) {
+      throw new Error(`Template not found: ${templatePath}`);
     }
+
+    await fs.copy(templatePath, projectPath);
+  }
+
+  static async replaceInFiles(
+    projectPath: string,
+    replacements: Record<string, string>,
+  ): Promise<void> {
+    const files = await this.getAllFiles(projectPath);
+
+    for (const file of files) {
+      if (this.isTextFile(file)) {
+        let content = await fs.readFile(file, "utf-8");
+
+        for (const [key, value] of Object.entries(replacements)) {
+          content = content.replace(new RegExp(`{{${key}}}`, "g"), value);
+        }
+
+        await fs.writeFile(file, content, "utf-8");
+      }
+    }
+
+    Logger.success(`Replaced variables in ${files.length} files`);
+  }
+
+  static async getAllFiles(dir: string): Promise<string[]> {
+    const files: string[] = [];
+    const items = await fs.readdir(dir);
+
+    for (const item of items) {
+      if (["node_modules", ".git", "dist", "build"].includes(item)) {
+        continue;
+      }
+
+      const fullPath = path.join(dir, item);
+      const stat = await fs.stat(fullPath);
+
+      if (stat.isDirectory()) {
+        const subFiles = await this.getAllFiles(fullPath);
+        files.push(...subFiles);
+      } else {
+        files.push(fullPath);
+      }
+    }
+
+    return files;
+  }
+
+  static isTextFile(filePath: string): boolean {
+    const textExtensions = [
+      ".js",
+      ".ts",
+      ".json",
+      ".html",
+      ".css",
+      ".md",
+      ".txt",
+      ".ejs",
+      ".pug",
+      ".yaml",
+      ".yml",
+      ".env",
+    ];
+    const ext = path.extname(filePath);
+    return textExtensions.includes(ext);
   }
 }
